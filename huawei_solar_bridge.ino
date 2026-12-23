@@ -63,7 +63,11 @@ void setup() {
         .idle_core_mask = 0,
         .trigger_panic = true
     };
-    esp_task_wdt_init(&wdt_config);
+    // The Arduino core has already started the watchdog with its own 5 s timeout:
+    // a second init is refused, the running one has to be reconfigured.
+    if (esp_task_wdt_reconfigure(&wdt_config) != ESP_OK) {
+        esp_task_wdt_init(&wdt_config);
+    }
     esp_task_wdt_add(NULL);
 
     // W5500 PHYSICAL RESET
@@ -97,6 +101,8 @@ void setup() {
     ArduinoOTA.setHostname(ota_hostname);
     ArduinoOTA.setPassword(ota_password);
     ArduinoOTA.onStart([]() { Serial.println("[OTA] Update starting..."); });
+    // The upload runs inside ArduinoOTA.handle(), so loop() cannot feed the watchdog.
+    ArduinoOTA.onProgress([](unsigned int, unsigned int) { esp_task_wdt_reset(); });
     ArduinoOTA.onEnd([]() { Serial.println("\n[OTA] Update complete."); });
     ArduinoOTA.onError([](ota_error_t error) { Serial.printf("[OTA] Error [%u]\n", error); });
     ArduinoOTA.begin();
