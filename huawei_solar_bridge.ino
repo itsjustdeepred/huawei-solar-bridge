@@ -38,6 +38,10 @@ WiFiClient inverterClient;
 unsigned long lastWifiAttempt = 0;
 const unsigned long WIFI_RETRY_INTERVAL = 10000;
 
+// Close a session after this long without traffic. A client that disappears
+// without closing (power cut, crash) would otherwise keep the bridge busy forever.
+const unsigned long SESSION_IDLE_TIMEOUT = 120000;
+
 void connectWiFi() {
     Serial.print("[WiFi] Connecting to Inverter...");
     WiFi.begin(inv_ssid, inv_pass);
@@ -127,14 +131,18 @@ void loop() {
             inverterClient.setNoDelay(true);
             inverterClient.setTimeout(100);
 
-            while (lanClient.connected() && inverterClient.connected()) {
+            unsigned long lastTraffic = millis();
+            while (lanClient.connected() && inverterClient.connected()
+                   && millis() - lastTraffic < SESSION_IDLE_TIMEOUT) {
                 // LAN -> Inverter
                 while (lanClient.available() > 0) {
                     inverterClient.write(lanClient.read());
+                    lastTraffic = millis();
                 }
                 // Inverter -> LAN
                 while (inverterClient.available() > 0) {
                     lanClient.write(inverterClient.read());
+                    lastTraffic = millis();
                 }
                 esp_task_wdt_reset();
                 yield();
